@@ -65,7 +65,72 @@ flowchart TD
 | 5.3 Submission | Merge the predictions into one CSV (5,015,409 rows) | `submission_v2.csv` |
 
 **Candidate recall on validation:** 0.611 with 54 candidates per session (v1), 0.627 with 87 (v2).
+## Architecture (models)
 
+### Stage 1: neural network (SessionNN)
+
+```mermaid
+flowchart LR
+    A[Last 20 events] --> B[aid embedding 64 + type embedding 16 + log time gap]
+    C[Output type: click / cart / order] --> D[Output-type embedding 16]
+    B --> E[Flatten: 20 x 81 = 1620]
+    E --> F[Concat: 1636]
+    D --> F
+    F --> G[Linear 512 + ReLU]
+    G --> H[Linear 256 + ReLU]
+    H --> I[Linear 64 + L2 normalize]
+    I --> J[Cosine similarity with all product vectors]
+    J --> K[Top 30 products per output type]
+```
+
+| Part | Detail |
+|---|---|
+| Product embeddings | Table of 1,855,604 x 64, shared between the input products and the target products (index 0 = padding) |
+| Session input | Last 20 events: aid embedding (64) + event type embedding (16) + log time gap / 10 |
+| Output type | Embedding (16) for click / cart / order, so one network gives a session vector per target |
+| Encoder | MLP 1636 → 512 → 256 → 64, ReLU, L2-normalized output |
+| Scoring | Cosine similarity between the session vector and the normalized product vectors |
+| Training samples | Random cut inside each old session. Positive = a random future product |
+| Negatives | The other positives in the batch + 4096 random products |
+| Loss | Cross-entropy on similarities / 0.05 (temperature) |
+| Optimization | Adam, learning rate 1e-3 with linear decay, batch 4096, 20,000 steps (about 25 min on a T4) |
+| Result | Loss 11 → 4.41, accuracy 0.396 |
+
+The network is used in two ways: it proposes the top 30 products per target (candidates), and it gives a similarity for every candidate (`nn_sim_*`, `nn_rank_*` features).
+
+### Stage 2: reranker (LightGBM LambdaRank)
+
+One `LGBMRanker` per target (clicks, carts, orders), all scoring the same candidates.
+
+| Parameter | Value |
+|---|---|
+| Objective | `lambdarank` |
+| Trees | 300 |
+| Learning rate | 0.05 |
+| Leaves | 31 |
+| min_child_samples | 50 |
+| subsample / colsample | 0.8 / 0.8 |
+| Negative sampling (train only) | clicks 0.3, carts 0.6, orders 1.0 |
+| Training data | 10% of week 4 (180,125 sessions) |
+
+**21 features:**
+
+| Group | Features |
+|---|---|
+| Candidate (visited) | `n_events`, `last_rev_pos`, `n_buys` |
+| Co-visitation | `covis_wgt`, `covis_rank` |
+| Neural network | `nn_sim_clicks`, `nn_sim_carts`, `nn_sim_orders`, `nn_rank_clicks`, `nn_rank_carts`, `nn_rank_orders` |
+| Session | `sess_len`, `sess_n_aid`, `sess_last_gap`, `sess_dup_rate` |
+| Product | `pop_clicks`, `pop_carts`, `pop_orders`, `pop_total`, `cart_ratio`, `order_ratio` |
+
+**Validation (Recall@20):**
+
+| Target | v1 | v2 |
+|---|---|---|
+| clicks | 0.5117 | 0.5259 |
+| carts | 0.4079 | 0.4149 |
+| orders | 0.6518 | 0.6564 |
+| weighted | 0.5646 | 0.5709 |
 ## Notebook
 
 All the code is in [`otto_recommender.ipynb`](otto_recommender.ipynb).
