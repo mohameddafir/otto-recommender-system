@@ -112,3 +112,40 @@ flowchart TD
 ## Notebook
 
 All the code is in [`otto_recommender.ipynb`](otto_recommender.ipynb).
+## How to run
+
+1. Open `otto_recommender.ipynb` in Google Colab.
+2. Get the competition data from Kaggle (set your token without writing it in a cell):
+   ```python
+   import os
+   from getpass import getpass
+   os.environ["KAGGLE_API_TOKEN"] = getpass("Kaggle token: ")
+   ```
+3. Run the cells in order: 1 Memory fix, 2 Time split, 3 Stage 1 (candidate generation), 4 Stage 2 (reranker), 5 Real test set.
+4. Use CPU for all steps except the neural network (3.4), which needs a GPU (T4).
+5. Files are saved in a Google Drive folder (`otto_parquet`). After a disconnect, the Colab disk is erased, so mount Drive and copy the files back before continuing.
+6. Submit the CSV with:
+   ```
+   kaggle competitions submit -c otto-recommender-system -f submission_v2.csv -m "message"
+   ```
+
+The competition is closed, so submissions are scored with Late Submission.
+
+## Limitations
+
+- **Few candidates:** about 87 per session, because of the Colab RAM limit (12.7 GB). Candidate recall is 0.627.
+- **One co-visitation matrix:** a single version (24h window, last 10 events, 30 partners per product).
+- **Small reranker training set:** 10% of week 4 (180,125 sessions).
+- **Few features:** 21 features.
+- **Simple neural network:** an MLP trained for 20,000 steps. The loss was still decreasing at the end.
+
+## Possible improvements
+
+Each change should be measured on the validation set first.
+
+- More candidates per session (more recent events, larger top lists).
+- More co-visitation matrices (weights by event type, different time windows).
+- More features (more session and product features, extra co-visitation scores).
+- More reranker training sessions.
+- A longer-trained NN, or a GRU encoder instead of the MLP.
+- An ensemble of several rankers.
