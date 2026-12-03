@@ -2,6 +2,10 @@
 
 A two-stage recommender system (candidate generation + LightGBM reranker) built for the Kaggle competition [OTTO - Multi-Objective Recommender System](https://www.kaggle.com/competitions/otto-recommender-system).
 
+## Presentation video
+
+**[Watch the 5-minute presentation](https://drive.google.com/file/d/1SAPwzljj_i6kl3Bg89iTeR_QEmmepbMV/view?usp=sharing)**
+
 Built in Google Colab (CPU for most steps, a T4 GPU only for the neural network).
 
 ## Task
